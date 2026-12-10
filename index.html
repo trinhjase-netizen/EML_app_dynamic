@@ -11,10 +11,14 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
     header { background: var(--primary); color: white; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
-    header h1 { margin: 0 0 4px; font-size: 1.2rem; }
-    header small { opacity: 0.9; font-size: 0.8rem; display: block; margin-bottom: 10px; }
+    header h1 { margin: 0 0 6px; font-size: 1.2rem; }
+    .version-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 0.8rem; }
+    .version-pill { background: rgba(255, 255, 255, 0.2); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+    .sync-status { opacity: 0.95; }
     input, select { width: 100%; padding: 10px 12px; border: none; border-radius: 8px; font-size: 1rem; margin-bottom: 8px; }
     main { padding: 12px; max-width: 700px; margin: 0 auto; }
+    .disclaimer-box { background: #fef3c7; border-left: 4px solid #d97706; color: #78350f; padding: 10px 12px; border-radius: 8px; font-size: 0.84rem; line-height: 1.4; margin-bottom: 12px; }
+    .disclaimer-box strong { display: block; margin-bottom: 2px; }
     .count { font-size: 0.85rem; color: #64748b; margin-bottom: 10px; }
     .error-box { background: #fee2e2; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 0.9rem; margin-bottom: 12px; }
     .card { background: var(--card); border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-left: 4px solid var(--primary); }
@@ -28,7 +32,10 @@
 <body>
   <header>
     <h1>Essential Medicines List</h1>
-    <small id="statusText">Loading list...</small>
+    <div class="version-bar">
+      <span class="version-pill" id="versionBadge">Version 1</span>
+      <span class="sync-status" id="statusText">• Loading list...</span>
+    </div>
     <input type="search" id="searchInput" placeholder="Search generic, brand, class, or notes..." />
     <select id="classFilter">
       <option value="">All Therapeutic Classes</option>
@@ -36,27 +43,50 @@
   </header>
 
   <main>
+    <div class="disclaimer-box">
+      <strong>Offline Reference Notice</strong>
+      This offline copy may not reflect the latest formulary updates. Please connect to the internet and reopen the app regularly to sync the most current medicines list, and always verify critical prescribing decisions against official clinical guidelines.
+    </div>
+
     <div id="errorBox" class="error-box" style="display:none;"></div>
     <div class="count" id="resultCount"></div>
     <div id="listContainer"></div>
   </main>
 
   <script>
+    // UPDATE THIS VERSION LABEL WHENEVER YOU REVISE YOUR LIST
+    const APP_VERSION = "EML v1.0 (Dec 2026)";
+
     let MEDICINES = [];
     const searchInput = document.getElementById("searchInput");
     const classFilter = document.getElementById("classFilter");
     const listContainer = document.getElementById("listContainer");
     const resultCount = document.getElementById("resultCount");
     const statusText = document.getElementById("statusText");
+    const versionBadge = document.getElementById("versionBadge");
     const errorBox = document.getElementById("errorBox");
 
+    versionBadge.textContent = APP_VERSION;
+
+    function updateConnectionLabel() {
+      const now = new Date();
+      if (navigator.onLine) {
+        localStorage.setItem("eml_last_synced", now.toLocaleDateString());
+        statusText.textContent = "• Online (Synced)";
+      } else {
+        const lastSync = localStorage.getItem("eml_last_synced");
+        statusText.textContent = lastSync
+          ? `• Offline (Last synced: ${lastSync})`
+          : "• Offline Mode";
+      }
+    }
+
     function showError(msg) {
-      statusText.textContent = "Error loading list";
+      statusText.textContent = "• Error loading list";
       errorBox.style.display = "block";
       errorBox.textContent = msg;
     }
 
-    // Built-in CSV parser (handles commas inside quotes)
     function parseCSV(text) {
       const rows = [];
       let row = [], val = "", inQuotes = false;
@@ -88,10 +118,11 @@
     function initApp(data) {
       MEDICINES = data.filter(m => m.generic && m.generic.trim() !== "");
       if (MEDICINES.length === 0) {
-        showError("medicines.csv loaded, but no rows had a 'generic' column header. Check that Row 1 uses lowercase headers: generic,brands,class,form,level,notes");
+        showError("medicines.csv loaded, but no rows had a 'generic' column header.");
         return;
       }
-      statusText.textContent = "Offline Ready • Reference Only";
+      updateConnectionLabel();
+
       const classes = [...new Set(MEDICINES.map(m => m.class).filter(Boolean))].sort();
       classes.forEach(c => {
         const opt = document.createElement("option");
@@ -125,16 +156,18 @@
       `).join("");
     }
 
-    fetch("medicines.csv?v=" + Date.now())
+    fetch("medicines.csv")
       .then(res => {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.text();
       })
       .then(text => initApp(parseCSV(text)))
       .catch(() => {
-        showError("Could not find medicines.csv. Check that the file is named 'medicines.csv' (all lowercase) in the exact same folder as index.html.");
+        showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
       });
 
+    window.addEventListener("online", updateConnectionLabel);
+    window.addEventListener("offline", updateConnectionLabel);
     searchInput.addEventListener("input", render);
     classFilter.addEventListener("change", render);
 
