@@ -1,0 +1,11 @@
+generic,brands,class,form,level,notes
+amoxicillin,"Amoxil, Clamoxyl",Penicillin antibiotic,250mg capsule,H,check patient allergy before prescribing
+piperacillin tazobactam,Tazocin,Penicillin antibiotic,4.5g vial,H,check patient allergy before prescribing
+amlodipine,Norvasc,Calcium channel blocker antihypertensive,"2.5mg, 10mg tablets",H,
+dapagliflozin,Foxiga,SGLT2 inhibitor oral anti-diabetic,"5mg, 10mg tablet",S,restricted to specialist initiation
+erythromycin,Eryc,macrolide antibiotic,250mg capsule,A,
+levonorgesterol,Microlut,progesterone only oral contraceptive,0.03mg tablet,N,
+levonorgesterol,Postinor-1,progesterone only oral contraceptive,1.5mg,C,
+phenytoin,Dilantin,anticonvulsant,100mg capsule,A,
+phenytoin,DBL,anticonvulsant,250mg/5mL ampoule,N,
+rifampicin isoniazid pryrazinamide ethambutol,,anti-tuberculosis antibiotic,150mg 75mg 400mg 275mg,H,for use in active TB treatment only
