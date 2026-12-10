@@ -153,7 +153,7 @@
       if (csvVersionRow) {
         versionBadge.textContent = csvVersionRow.version.trim();
       }
-
+	 MEDICINES.sort((a, b) => a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" }));
       updateConnectionLabel();
 
       const classes = [...new Set(MEDICINES.map(m => m.class).filter(Boolean))].sort();
