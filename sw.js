@@ -1,10 +1,9 @@
-const CACHE_NAME = "eml-app-cache";
+const CACHE_NAME = "eml-app-cache-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./medicines.csv",
-  "./manifest.json",
-  "https://jsdelivr.net"
+  "./manifest.json"
 ];
 
 self.addEventListener("install", event => {
