@@ -11,7 +11,10 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
     header { background: var(--primary); color: white; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
-    header h1 { margin: 0 0 6px; font-size: 1.2rem; }
+    .header-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    .sync-btn { background: rgba(255, 255, 255, 0.18); color: white; border: 1px solid rgba(255, 255, 255, 0.45); padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .sync-btn:active { background: rgba(255, 255, 255, 0.32); }
     .version-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 0.8rem; }
     .version-pill { background: rgba(255, 255, 255, 0.2); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
     .sync-status { opacity: 0.95; }
@@ -31,9 +34,12 @@
 </head>
 <body>
   <header>
-    <h1>Essential Medicines List</h1>
+    <div class="header-top">
+      <h1>Essential Medicines List</h1>
+      <button type="button" class="sync-btn" id="syncBtn">↻ Sync / Update</button>
+    </div>
     <div class="version-bar">
-      <span class="version-pill" id="versionBadge">Version 1</span>
+      <span class="version-pill" id="versionBadge">Version 1.0</span>
       <span class="sync-status" id="statusText">• Loading list...</span>
     </div>
     <input type="search" id="searchInput" placeholder="Search generic, brand, class, or notes..." />
@@ -45,7 +51,7 @@
   <main>
     <div class="disclaimer-box">
       <strong>Offline Reference Notice</strong>
-      This offline copy may not reflect the latest formulary updates. Please connect to the internet and reopen the app regularly to sync the most current medicines list, and always verify critical prescribing decisions against official clinical guidelines.
+      This offline copy may not reflect the latest formulary updates. Please connect to the internet and tap <strong>Sync / Update</strong> regularly to load the most current medicines list, and always verify critical prescribing decisions against official clinical guidelines.
     </div>
 
     <div id="errorBox" class="error-box" style="display:none;"></div>
@@ -64,6 +70,7 @@
     const resultCount = document.getElementById("resultCount");
     const statusText = document.getElementById("statusText");
     const versionBadge = document.getElementById("versionBadge");
+    const syncBtn = document.getElementById("syncBtn");
     const errorBox = document.getElementById("errorBox");
 
     versionBadge.textContent = APP_VERSION;
@@ -80,6 +87,29 @@
           : "• Offline Mode";
       }
     }
+
+    // One-tap cache clear & force reload when online
+    syncBtn.addEventListener("click", async () => {
+      if (!navigator.onLine) {
+        alert("You are currently offline. Connect to Wi-Fi or mobile data first so your saved offline list isn't cleared without a connection.");
+        return;
+      }
+      syncBtn.textContent = "Syncing...";
+      syncBtn.disabled = true;
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key => caches.delete(key)));
+        }
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(reg => reg.unregister()));
+        }
+      } catch (e) {
+        // Proceed to reload even if storage API is restricted
+      }
+      window.location.href = window.location.pathname + "?sync=" + Date.now();
+    });
 
     function showError(msg) {
       statusText.textContent = "• Error loading list";
