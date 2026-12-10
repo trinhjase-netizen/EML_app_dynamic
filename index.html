@@ -39,7 +39,7 @@
       <button type="button" class="sync-btn" id="syncBtn">↻ Sync / Update</button>
     </div>
     <div class="version-bar">
-      <span class="version-pill" id="versionBadge">Version 1.1</span>
+      <span class="version-pill" id="versionBadge">EML v1.0</span>
       <span class="sync-status" id="statusText">• Loading list...</span>
     </div>
     <input type="search" id="searchInput" placeholder="Search generic, brand, class, or notes..." />
@@ -60,8 +60,7 @@
   </main>
 
   <script>
-    // UPDATE THIS VERSION LABEL WHENEVER YOU REVISE YOUR LIST
-    const APP_VERSION = "EML v1.0 (Dec 2026)";
+    const FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
 
     let MEDICINES = [];
     const searchInput = document.getElementById("searchInput");
@@ -73,7 +72,7 @@
     const syncBtn = document.getElementById("syncBtn");
     const errorBox = document.getElementById("errorBox");
 
-    versionBadge.textContent = APP_VERSION;
+    versionBadge.textContent = FALLBACK_VERSION;
 
     function updateConnectionLabel() {
       const now = new Date();
@@ -88,7 +87,6 @@
       }
     }
 
-    // One-tap cache clear & force reload when online
     syncBtn.addEventListener("click", async () => {
       if (!navigator.onLine) {
         alert("You are currently offline. Connect to Wi-Fi or mobile data first so your saved offline list isn't cleared without a connection.");
@@ -105,10 +103,8 @@
           const regs = await navigator.serviceWorker.getRegistrations();
           await Promise.all(regs.map(reg => reg.unregister()));
         }
-      } catch (e) {
-        // Proceed to reload even if storage API is restricted
-      }
-      window.location.href = window.location.pathname + "?sync=" + Date.now();
+      } catch (e) {}
+      window.location.reload();
     });
 
     function showError(msg) {
@@ -151,6 +147,13 @@
         showError("medicines.csv loaded, but no rows had a 'generic' column header.");
         return;
       }
+
+      // Read version number from the first row that contains one in medicines.csv
+      const csvVersionRow = MEDICINES.find(m => m.version && m.version.trim() !== "");
+      if (csvVersionRow) {
+        versionBadge.textContent = csvVersionRow.version.trim();
+      }
+
       updateConnectionLabel();
 
       const classes = [...new Set(MEDICINES.map(m => m.class).filter(Boolean))].sort();
@@ -186,14 +189,19 @@
       `).join("");
     }
 
-    fetch("medicines.csv")
+    fetch("medicines.csv", { cache: "no-store" })
       .then(res => {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.text();
       })
       .then(text => initApp(parseCSV(text)))
       .catch(() => {
-        showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
+        fetch("medicines.csv")
+          .then(res => res.text())
+          .then(text => initApp(parseCSV(text)))
+          .catch(() => {
+            showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
+          });
       });
 
     window.addEventListener("online", updateConnectionLabel);
