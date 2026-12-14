@@ -139,8 +139,10 @@
         if (c === '"' && inQuotes && next === '"') { val += '"'; i++; }
         else if (c === '"') { inQuotes = !inQuotes; }
         else if (c === ',' && !inQuotes) { row.push(val.trim()); val = ""; }
-        else if ((c === '\n' || (c === '\r' && next === '\n')) && !inQuotes) {
-          if (c === '\r') i++;
+        else if ((c === '
+' || (c === '' && next === '
+')) && !inQuotes) {
+          if (c === '') i++;
           row.push(val.trim());
           if (row.some(cell => cell !== "")) rows.push(row);
           row = []; val = "";
@@ -216,34 +218,37 @@
           ${m.brands ? `<div class="brands">Brands: ${m.brands}</div>` : ""}
           <div>
             ${m.class ? `<span class="badge">${m.class}</span>` : ""}
-${m.level ? <span class="badge">${m.level}</span> : ""}
+            ${m.level ? `<span class="badge">${m.level}</span>` : ""}
+          </div>
+          ${m.form ? `<div class="row"><strong>Formulation:</strong> ${m.form}</div>` : ""}
+          ${m.notes ? `<div class="notes"><strong>Notes:</strong> ${m.notes}</div>` : ""}
+        </div>
+      `).join("");
+    }
 
-${m.form ? <div class="row"><strong>Formulation:</strong> ${m.form}</div> : ""}
-${m.notes ? <div class="notes"><strong>Notes:</strong> ${m.notes}</div> : ""}
+    fetch("medicines.csv", { cache: "no-store" })
+      .then(res => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      })
+      .then(text => initApp(parseCSV(text)))
+      .catch(() => {
+        fetch("medicines.csv")
+          .then(res => res.text())
+          .then(text => initApp(parseCSV(text)))
+          .catch(() => {
+            showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
+          });
+      });
 
-`).join("");
-}
-fetch("medicines.csv", { cache: "no-store" })
-.then(res => {
-if (!res.ok) throw new Error("HTTP " + res.status);
-return res.text();
-})
-.then(text => initApp(parseCSV(text)))
-.catch(() => {
-fetch("medicines.csv")
-.then(res => res.text())
-.then(text => initApp(parseCSV(text)))
-.catch(() => {
-showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
-});
-});
-window.addEventListener("online", updateConnectionLabel);
-window.addEventListener("offline", updateConnectionLabel);
-searchInput.addEventListener("input", render);
-classFilter.addEventListener("change", render);
-if ("serviceWorker" in navigator) {
-navigator.serviceWorker.register("sw.js");
-}
+    window.addEventListener("online", updateConnectionLabel);
+    window.addEventListener("offline", updateConnectionLabel);
+    searchInput.addEventListener("input", render);
+    classFilter.addEventListener("change", render);
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js");
+    }
   </script>
 </body>
 </html>
