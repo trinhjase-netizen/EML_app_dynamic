@@ -43,7 +43,7 @@
     </div>
     <div class="version-bar">
       <span class="version-pill" id="versionBadge">EML v1.0</span>
-      <span class="sync-status" id="statusText">• Loading list...</span>
+      <span class="sync-status" id="statusText">• Initializing...</span>
     </div>
     <input type="search" id="searchInput" placeholder="Search generic, brand, class, or notes..." />
     <select id="classFilter">
@@ -66,6 +66,14 @@
   </main>
 
   <script>
+    window.onerror = function(msg, url, line) {
+      var eb = document.getElementById("errorBox");
+      if (eb) {
+        eb.style.display = "block";
+        eb.textContent = "Script error: " + msg + " (Line " + line + ")";
+      }
+    };
+
     const FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
 
     let MEDICINES = [];
