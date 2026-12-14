@@ -22,10 +22,7 @@
     main { padding: 12px; max-width: 700px; margin: 0 auto; }
     .disclaimer-box { background: #fef3c7; border-left: 4px solid #d97706; color: #78350f; padding: 10px 12px; border-radius: 8px; font-size: 0.84rem; line-height: 1.4; margin-bottom: 12px; }
     .disclaimer-box strong { display: block; margin-bottom: 2px; }
-    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-    .count { font-size: 0.85rem; color: #64748b; }
-    .toggle-btn { background: #e2e8f0; color: #0f172a; border: none; padding: 6px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
-    .toggle-btn:active { background: #cbd5e1; }
+    .count { font-size: 0.85rem; color: #64748b; margin-bottom: 10px; }
     .error-box { background: #fee2e2; color: #991b1b; padding: 12px; border-radius: 8px; font-size: 0.9rem; margin-bottom: 12px; }
     .card { background: var(--card); border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-left: 4px solid var(--primary); }
     .card h2 { margin: 0 0 4px; font-size: 1.1rem; color: var(--primary); }
@@ -58,10 +55,7 @@
     </div>
 
     <div id="errorBox" class="error-box" style="display:none;"></div>
-    <div class="toolbar">
-      <div class="count" id="resultCount"></div>
-      <button type="button" class="toggle-btn" id="showAllBtn" style="display:none;">Show All</button>
-    </div>
+    <div class="count" id="resultCount"></div>
     <div id="listContainer"></div>
   </main>
 
@@ -69,8 +63,6 @@
     const FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
 
     let MEDICINES = [];
-    let showAll = false;
-
     const searchInput = document.getElementById("searchInput");
     const classFilter = document.getElementById("classFilter");
     const listContainer = document.getElementById("listContainer");
@@ -78,7 +70,6 @@
     const statusText = document.getElementById("statusText");
     const versionBadge = document.getElementById("versionBadge");
     const syncBtn = document.getElementById("syncBtn");
-    const showAllBtn = document.getElementById("showAllBtn");
     const errorBox = document.getElementById("errorBox");
 
     versionBadge.textContent = FALLBACK_VERSION;
@@ -116,15 +107,6 @@
       window.location.reload();
     });
 
-    showAllBtn.addEventListener("click", () => {
-      showAll = !showAll;
-      if (showAll) {
-        searchInput.value = "";
-        classFilter.value = "";
-      }
-      render();
-    });
-
     function showError(msg) {
       statusText.textContent = "• Error loading list";
       errorBox.style.display = "block";
@@ -139,10 +121,8 @@
         if (c === '"' && inQuotes && next === '"') { val += '"'; i++; }
         else if (c === '"') { inQuotes = !inQuotes; }
         else if (c === ',' && !inQuotes) { row.push(val.trim()); val = ""; }
-        else if ((c === '
-' || (c === '' && next === '
-')) && !inQuotes) {
-          if (c === '') i++;
+        else if ((c === '\n' || (c === '\r' && next === '\n')) && !inQuotes) {
+          if (c === '\r') i++;
           row.push(val.trim());
           if (row.some(cell => cell !== "")) rows.push(row);
           row = []; val = "";
@@ -168,15 +148,13 @@
         return;
       }
 
+      // Read version number from the first row that contains one in medicines.csv
       const csvVersionRow = MEDICINES.find(m => m.version && m.version.trim() !== "");
       if (csvVersionRow) {
         versionBadge.textContent = csvVersionRow.version.trim();
       }
-
-      MEDICINES.sort((a, b) => a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" }));
-
+	 MEDICINES.sort((a, b) => a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" }));
       updateConnectionLabel();
-      showAllBtn.style.display = "inline-block";
 
       const classes = [...new Set(MEDICINES.map(m => m.class).filter(Boolean))].sort();
       classes.forEach(c => {
@@ -188,17 +166,13 @@
       render();
     }
 
-    function render() {
+     function render() {
       const q = searchInput.value.toLowerCase().trim();
       const selectedClass = classFilter.value;
 
-      if (q !== "" || selectedClass !== "") {
-        showAll = false;
-      }
-
-      if (!showAll && q === "" && selectedClass === "") {
-        resultCount.textContent = `${MEDICINES.length} medicines loaded • Type above or choose a class`;
-        showAllBtn.textContent = "Show All";
+      // Hide list until user types a search term or picks a therapeutic class
+      if (q === "" && selectedClass === "") {
+        resultCount.textContent = `${MEDICINES.length} medicines loaded • Type above or choose a class to search`;
         listContainer.innerHTML = "";
         return;
       }
@@ -210,8 +184,6 @@
       });
 
       resultCount.textContent = `Showing ${filtered.length} of ${MEDICINES.length} medicines`;
-      showAllBtn.textContent = showAll ? "Hide All" : "Show All";
-
       listContainer.innerHTML = filtered.map(m => `
         <div class="card">
           <h2>${m.generic}</h2>
@@ -226,31 +198,20 @@
       `).join("");
     }
 
-    async function loadMedicines() {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      try {
-        const res = await fetch("medicines.csv", { cache: "no-store", signal: controller.signal });
-        clearTimeout(timer);
+    fetch("medicines.csv", { cache: "no-store" })
+      .then(res => {
         if (!res.ok) throw new Error("HTTP " + res.status);
-        const text = await res.text();
-        initApp(parseCSV(text));
-        return;
-      } catch (e) {
-        clearTimeout(timer);
-      }
-
-      try {
-        const res2 = await fetch("medicines.csv");
-        if (!res2.ok) throw new Error("HTTP " + res2.status);
-        const text2 = await res2.text();
-        initApp(parseCSV(text2));
-      } catch (e2) {
-        showError("Could not load medicines.csv. Check your internet connection or verify medicines.csv is in the same folder as index.html.");
-      }
-    }
-
-    loadMedicines();
+        return res.text();
+      })
+      .then(text => initApp(parseCSV(text)))
+      .catch(() => {
+        fetch("medicines.csv")
+          .then(res => res.text())
+          .then(text => initApp(parseCSV(text)))
+          .catch(() => {
+            showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
+          });
+      });
 
     window.addEventListener("online", updateConnectionLabel);
     window.addEventListener("offline", updateConnectionLabel);
