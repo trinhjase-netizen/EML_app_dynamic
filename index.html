@@ -166,14 +166,23 @@
       render();
     }
 
-    function render() {
+     function render() {
       const q = searchInput.value.toLowerCase().trim();
       const selectedClass = classFilter.value;
+
+      // Hide list until user types a search term or picks a therapeutic class
+      if (q === "" && selectedClass === "") {
+        resultCount.textContent = `${MEDICINES.length} medicines loaded • Type above or choose a class to search`;
+        listContainer.innerHTML = "";
+        return;
+      }
+
       const filtered = MEDICINES.filter(m => {
         const matchesClass = !selectedClass || m.class === selectedClass;
         const haystack = `${m.generic} ${m.brands} ${m.class} ${m.form} ${m.level} ${m.notes}`.toLowerCase();
         return matchesClass && haystack.includes(q);
       });
+
       resultCount.textContent = `Showing ${filtered.length} of ${MEDICINES.length} medicines`;
       listContainer.innerHTML = filtered.map(m => `
         <div class="card">
