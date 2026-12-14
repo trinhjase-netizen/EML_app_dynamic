@@ -226,20 +226,31 @@
       `).join("");
     }
 
-    fetch("medicines.csv", { cache: "no-store" })
-      .then(res => {
+    async function loadMedicines() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch("medicines.csv", { cache: "no-store", signal: controller.signal });
+        clearTimeout(timer);
         if (!res.ok) throw new Error("HTTP " + res.status);
-        return res.text();
-      })
-      .then(text => initApp(parseCSV(text)))
-      .catch(() => {
-        fetch("medicines.csv")
-          .then(res => res.text())
-          .then(text => initApp(parseCSV(text)))
-          .catch(() => {
-            showError("Could not load medicines.csv. Please connect to the internet once to download the list.");
-          });
-      });
+        const text = await res.text();
+        initApp(parseCSV(text));
+        return;
+      } catch (e) {
+        clearTimeout(timer);
+      }
+
+      try {
+        const res2 = await fetch("medicines.csv");
+        if (!res2.ok) throw new Error("HTTP " + res2.status);
+        const text2 = await res2.text();
+        initApp(parseCSV(text2));
+      } catch (e2) {
+        showError("Could not load medicines.csv. Check your internet connection or verify medicines.csv is in the same folder as index.html.");
+      }
+    }
+
+    loadMedicines();
 
     window.addEventListener("online", updateConnectionLabel);
     window.addEventListener("offline", updateConnectionLabel);
