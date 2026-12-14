@@ -66,65 +66,71 @@
   </main>
 
   <script>
-    window.onerror = function(msg, url, line) {
-      var eb = document.getElementById("errorBox");
-      if (eb) {
-        eb.style.display = "block";
-        eb.textContent = "Script error: " + msg + " (Line " + line + ")";
-      }
-    };
+    var FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
+    var MEDICINES = [];
+    var showAll = false;
 
-    const FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
-
-    let MEDICINES = [];
-    let showAll = false;
-
-    const searchInput = document.getElementById("searchInput");
-    const classFilter = document.getElementById("classFilter");
-    const listContainer = document.getElementById("listContainer");
-    const resultCount = document.getElementById("resultCount");
-    const statusText = document.getElementById("statusText");
-    const versionBadge = document.getElementById("versionBadge");
-    const syncBtn = document.getElementById("syncBtn");
-    const showAllBtn = document.getElementById("showAllBtn");
-    const errorBox = document.getElementById("errorBox");
+    var searchInput = document.getElementById("searchInput");
+    var classFilter = document.getElementById("classFilter");
+    var listContainer = document.getElementById("listContainer");
+    var resultCount = document.getElementById("resultCount");
+    var statusText = document.getElementById("statusText");
+    var versionBadge = document.getElementById("versionBadge");
+    var syncBtn = document.getElementById("syncBtn");
+    var showAllBtn = document.getElementById("showAllBtn");
+    var errorBox = document.getElementById("errorBox");
 
     versionBadge.textContent = FALLBACK_VERSION;
 
+    function showError(msg) {
+      statusText.textContent = "• Error loading list";
+      errorBox.style.display = "block";
+      errorBox.textContent = msg;
+    }
+
     function updateConnectionLabel() {
-      const now = new Date();
+      var now = new Date();
       if (navigator.onLine) {
-        localStorage.setItem("eml_last_synced", now.toLocaleDateString());
+        try { localStorage.setItem("eml_last_synced", now.toLocaleDateString()); } catch (e) {}
         statusText.textContent = "• Online (Synced)";
       } else {
-        const lastSync = localStorage.getItem("eml_last_synced");
+        var lastSync = null;
+        try { lastSync = localStorage.getItem("eml_last_synced"); } catch (e) {}
         statusText.textContent = lastSync
-          ? `• Offline (Last synced: ${lastSync})`
+          ? "• Offline (Last synced: " + lastSync + ")"
           : "• Offline Mode";
       }
     }
 
-    syncBtn.addEventListener("click", async () => {
+    syncBtn.addEventListener("click", function() {
       if (!navigator.onLine) {
         alert("You are currently offline. Connect to Wi-Fi or mobile data first so your saved offline list isn't cleared without a connection.");
         return;
       }
       syncBtn.textContent = "Syncing...";
       syncBtn.disabled = true;
+      var finishReload = function() {
+        window.location.href = window.location.pathname + "?v=" + Date.now();
+      };
       try {
+        var tasks = [];
         if ("caches" in window) {
-          const keys = await caches.keys();
-          await Promise.all(keys.map(key => caches.delete(key)));
+          tasks.push(caches.keys().then(function(keys) {
+            return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+          }));
         }
         if ("serviceWorker" in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map(reg => reg.unregister()));
+          tasks.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
+            return Promise.all(regs.map(function(r) { return r.unregister(); }));
+          }));
         }
-      } catch (e) {}
-      window.location.href = window.location.pathname + "?v=" + Date.now();
+        Promise.all(tasks).then(finishReload).catch(finishReload);
+      } catch (e) {
+        finishReload();
+      }
     });
 
-    showAllBtn.addEventListener("click", () => {
+    showAllBtn.addEventListener("click", function() {
       showAll = !showAll;
       if (showAll) {
         searchInput.value = "";
@@ -133,131 +139,135 @@
       render();
     });
 
-    function showError(msg) {
-      statusText.textContent = "• Error loading list";
-      errorBox.style.display = "block";
-      errorBox.textContent = msg;
-    }
-
     function parseCSV(text) {
-      const rows = [];
-      let row = [], val = "", inQuotes = false;
-      for (let i = 0; i < text.length; i++) {
-        const c = text[i], next = text[i + 1];
+      var rows = [];
+      var row = [], val = "", inQuotes = false;
+      for (var i = 0; i < text.length; i++) {
+        var c = text[i], next = text[i + 1];
         if (c === '"' && inQuotes && next === '"') { val += '"'; i++; }
         else if (c === '"') { inQuotes = !inQuotes; }
         else if (c === ',' && !inQuotes) { row.push(val.trim()); val = ""; }
-        else if ((c === '
-' || (c === '' && next === '
-')) && !inQuotes) {
-          if (c === '') i++;
+        else if ((c === '\n' || (c === '\r' && next === '\n')) && !inQuotes) {
+          if (c === '\r') i++;
           row.push(val.trim());
-          if (row.some(cell => cell !== "")) rows.push(row);
+          if (row.some(function(cell) { return cell !== ""; })) rows.push(row);
           row = []; val = "";
         } else { val += c; }
       }
       if (val !== "" || row.length > 0) {
         row.push(val.trim());
-        if (row.some(cell => cell !== "")) rows.push(row);
+        if (row.some(function(cell) { return cell !== ""; })) rows.push(row);
       }
       if (rows.length < 2) return [];
-      const headers = rows[0].map(h => h.toLowerCase().trim());
-      return rows.slice(1).map(r => {
-        const obj = {};
-        headers.forEach((h, idx) => { obj[h] = r[idx] || ""; });
+      var headers = rows[0].map(function(h) { return h.toLowerCase().trim(); });
+      return rows.slice(1).map(function(r) {
+        var obj = {};
+        headers.forEach(function(h, idx) { obj[h] = r[idx] || ""; });
         return obj;
       });
     }
 
     function initApp(data) {
-      MEDICINES = data.filter(m => m.generic && m.generic.trim() !== "");
+      MEDICINES = data.filter(function(m) { return m.generic && m.generic.trim() !== ""; });
       if (MEDICINES.length === 0) {
         showError("medicines.csv loaded, but no rows had a 'generic' column header.");
         return;
       }
 
-      const csvVersionRow = MEDICINES.find(m => m.version && m.version.trim() !== "");
-      if (csvVersionRow) {
-        versionBadge.textContent = csvVersionRow.version.trim();
+      for (var i = 0; i < MEDICINES.length; i++) {
+        if (MEDICINES[i].version && MEDICINES[i].version.trim() !== "") {
+          versionBadge.textContent = MEDICINES[i].version.trim();
+          break;
+        }
       }
 
-      MEDICINES.sort((a, b) => a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" }));
+      MEDICINES.sort(function(a, b) {
+        return a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" });
+      });
 
       updateConnectionLabel();
       showAllBtn.style.display = "inline-block";
 
-      const classes = [...new Set(MEDICINES.map(m => m.class).filter(Boolean))].sort();
-      classes.forEach(c => {
-        const opt = document.createElement("option");
+      var classMap = {};
+      MEDICINES.forEach(function(m) {
+        if (m.class && m.class.trim() !== "") classMap[m.class.trim()] = true;
+      });
+      Object.keys(classMap).sort().forEach(function(c) {
+        var opt = document.createElement("option");
         opt.value = c;
         opt.textContent = c;
         classFilter.appendChild(opt);
       });
+
       render();
     }
 
     function render() {
-      const q = searchInput.value.toLowerCase().trim();
-      const selectedClass = classFilter.value;
+      var q = searchInput.value.toLowerCase().trim();
+      var selectedClass = classFilter.value;
 
       if (q !== "" || selectedClass !== "") {
         showAll = false;
       }
 
       if (!showAll && q === "" && selectedClass === "") {
-        resultCount.textContent = `${MEDICINES.length} medicines loaded • Type above or choose a class`;
+        resultCount.textContent = MEDICINES.length + " medicines loaded • Type above or choose a class";
         showAllBtn.textContent = "Show All";
         listContainer.innerHTML = "";
         return;
       }
 
-      const filtered = MEDICINES.filter(m => {
-        const matchesClass = !selectedClass || m.class === selectedClass;
-        const haystack = `${m.generic} ${m.brands} ${m.class} ${m.form} ${m.level} ${m.notes}`.toLowerCase();
+      var filtered = MEDICINES.filter(function(m) {
+        var matchesClass = !selectedClass || m.class === selectedClass;
+        var haystack = (m.generic + " " + m.brands + " " + m.class + " " + m.form + " " + m.level + " " + m.notes).toLowerCase();
         return matchesClass && haystack.includes(q);
       });
 
-      resultCount.textContent = `Showing ${filtered.length} of ${MEDICINES.length} medicines`;
+      resultCount.textContent = "Showing " + filtered.length + " of " + MEDICINES.length + " medicines";
       showAllBtn.textContent = showAll ? "Hide All" : "Show All";
 
-      listContainer.innerHTML = filtered.map(m => `
-        <div class="card">
-          <h2>${m.generic}</h2>
-          ${m.brands ? `<div class="brands">Brands: ${m.brands}</div>` : ""}
-          <div>
-            ${m.class ? `<span class="badge">${m.class}</span>` : ""}
-            ${m.level ? `<span class="badge">${m.level}</span>` : ""}
-          </div>
-          ${m.form ? `<div class="row"><strong>Formulation:</strong> ${m.form}</div>` : ""}
-          ${m.notes ? `<div class="notes"><strong>Notes:</strong> ${m.notes}</div>` : ""}
-        </div>
-      `).join("");
+      listContainer.innerHTML = filtered.map(function(m) {
+        return '<div class="card">' +
+          '<h2>' + m.generic + '</h2>' +
+          (m.brands ? '<div class="brands">Brands: ' + m.brands + '</div>' : '') +
+          '<div>' +
+            (m.class ? '<span class="badge">' + m.class + '</span>' : '') +
+            (m.level ? '<span class="badge">' + m.level + '</span>' : '') +
+          '</div>' +
+          (m.form ? '<div class="row"><strong>Formulation:</strong> ' + m.form + '</div>' : '') +
+          (m.notes ? '<div class="notes"><strong>Notes:</strong> ' + m.notes + '</div>' : '') +
+        '</div>';
+      }).join("");
     }
 
     function loadMedicines() {
-      statusText.textContent = "• Fetching medicines.csv...";
-      const xhr = new XMLHttpRequest();
-      xhr.open("GET", "medicines.csv", true);
-      xhr.timeout = 8000;
-      xhr.onload = function() {
-        if (xhr.status === 200 || xhr.status === 0) {
-          try {
-            const parsed = parseCSV(xhr.responseText);
-            initApp(parsed);
-          } catch (err) {
-            showError("Error reading CSV format: " + err.message);
+      try {
+        statusText.textContent = "• Fetching medicines.csv...";
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "medicines.csv", true);
+        xhr.timeout = 8000;
+        xhr.onload = function() {
+          if (xhr.status === 200 || xhr.status === 0) {
+            try {
+              var parsed = parseCSV(xhr.responseText);
+              initApp(parsed);
+            } catch (err) {
+              showError("Error reading CSV format: " + err.message);
+            }
+          } else {
+            showError("Could not find medicines.csv on GitHub Pages (HTTP " + xhr.status + "). Check that 'medicines.csv' is in the same folder.");
           }
-        } else {
-          showError("Could not find medicines.csv on GitHub Pages (HTTP " + xhr.status + "). Check that 'medicines.csv' is in the same folder.");
-        }
-      };
-      xhr.onerror = function() {
-        showError("Network error loading medicines.csv. Check your internet connection or try tapping Sync / Update.");
-      };
-      xhr.ontimeout = function() {
-        showError("Timed out waiting for medicines.csv. Tap Sync / Update to retry.");
-      };
-      xhr.send();
+        };
+        xhr.onerror = function() {
+          showError("Network error loading medicines.csv. Check your internet connection or try tapping Sync / Update.");
+        };
+        xhr.ontimeout = function() {
+          showError("Timed out waiting for medicines.csv. Tap Sync / Update to retry.");
+        };
+        xhr.send();
+      } catch (e) {
+        showError("Startup error: " + e.message);
+      }
     }
 
     loadMedicines();
