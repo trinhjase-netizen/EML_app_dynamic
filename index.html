@@ -10,7 +10,7 @@
     :root { --primary: #0f766e; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 40px; }
-    header { background: var(--primary); color: white; padding: 16px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    header { background: var(--primary); color: white; padding: 14px 16px 12px; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
     .header-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
     header h1 { margin: 0; font-size: 1.15rem; }
     .sync-btn { background: rgba(255, 255, 255, 0.18); color: white; border: 1px solid rgba(255, 255, 255, 0.45); padding: 6px 10px; border-radius: 8px; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -19,6 +19,11 @@
     .version-pill { background: rgba(255, 255, 255, 0.2); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
     .sync-status { opacity: 0.95; }
     input, select { width: 100%; padding: 10px 12px; border: none; border-radius: 8px; font-size: 1rem; margin-bottom: 8px; }
+    .az-bar { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -ms-overflow-style: none; }
+    .az-bar::-webkit-scrollbar { display: none; }
+    .az-btn { background: rgba(255, 255, 255, 0.15); color: white; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 6px; min-width: 28px; height: 28px; font-size: 0.78rem; font-weight: 700; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
+    .az-btn.active { background: #ffffff; color: var(--primary); border-color: #ffffff; }
+    .az-btn.disabled { opacity: 0.35; cursor: default; }
     main { padding: 12px; max-width: 700px; margin: 0 auto; }
     .disclaimer-box { background: #fef3c7; border-left: 4px solid #d97706; color: #78350f; padding: 10px 12px; border-radius: 8px; font-size: 0.84rem; line-height: 1.4; margin-bottom: 12px; }
     .disclaimer-box strong { display: block; margin-bottom: 2px; }
@@ -49,6 +54,7 @@
     <select id="classFilter">
       <option value="">All Therapeutic Classes</option>
     </select>
+    <div class="az-bar" id="azBar"></div>
   </header>
 
   <main>
@@ -66,21 +72,68 @@
   </main>
 
   <script>
-    var FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
-    var MEDICINES = [];
-    var showAll = false;
+    const FALLBACK_VERSION = "EML v1.0 (Dec 2026)";
 
-    var searchInput = document.getElementById("searchInput");
-    var classFilter = document.getElementById("classFilter");
-    var listContainer = document.getElementById("listContainer");
-    var resultCount = document.getElementById("resultCount");
-    var statusText = document.getElementById("statusText");
-    var versionBadge = document.getElementById("versionBadge");
-    var syncBtn = document.getElementById("syncBtn");
-    var showAllBtn = document.getElementById("showAllBtn");
-    var errorBox = document.getElementById("errorBox");
+    let MEDICINES = [];
+    let showAll = false;
+    let selectedLetter = "";
+
+    const searchInput = document.getElementById("searchInput");
+    const classFilter = document.getElementById("classFilter");
+    const azBar = document.getElementById("azBar");
+    const listContainer = document.getElementById("listContainer");
+    const resultCount = document.getElementById("resultCount");
+    const statusText = document.getElementById("statusText");
+    const versionBadge = document.getElementById("versionBadge");
+    const syncBtn = document.getElementById("syncBtn");
+    const showAllBtn = document.getElementById("showAllBtn");
+    const errorBox = document.getElementById("errorBox");
 
     versionBadge.textContent = FALLBACK_VERSION;
+
+    function updateConnectionLabel() {
+      const now = new Date();
+      if (navigator.onLine) {
+        try { localStorage.setItem("eml_last_synced", now.toLocaleDateString()); } catch (e) {}
+        statusText.textContent = "• Online (Synced)";
+      } else {
+        let lastSync = null;
+        try { lastSync = localStorage.getItem("eml_last_synced"); } catch (e) {}
+        statusText.textContent = lastSync
+          ? `• Offline (Last synced: ${lastSync})`
+          : "• Offline Mode";
+      }
+    }
+
+    syncBtn.addEventListener("click", async () => {
+      if (!navigator.onLine) {
+        alert("You are currently offline. Connect to Wi-Fi or mobile data first so your saved offline list isn't cleared without a connection.");
+        return;
+      }
+      syncBtn.textContent = "Syncing...";
+      syncBtn.disabled = true;
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key => caches.delete(key)));
+        }
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(reg => reg.unregister()));
+        }
+      } catch (e) {}
+      window.location.href = window.location.pathname + "?v=" + Date.now();
+    });
+
+    showAllBtn.addEventListener("click", () => {
+      showAll = !showAll;
+      if (showAll) {
+        searchInput.value = "";
+        classFilter.value = "";
+        selectedLetter = "";
+      }
+      render();
+    });
 
     function showError(msg) {
       statusText.textContent = "• Error loading list";
@@ -88,194 +141,199 @@
       errorBox.textContent = msg;
     }
 
-    function updateConnectionLabel() {
-      var now = new Date();
-      if (navigator.onLine) {
-        try { localStorage.setItem("eml_last_synced", now.toLocaleDateString()); } catch (e) {}
-        statusText.textContent = "• Online (Synced)";
-      } else {
-        var lastSync = null;
-        try { lastSync = localStorage.getItem("eml_last_synced"); } catch (e) {}
-        statusText.textContent = lastSync
-          ? "• Offline (Last synced: " + lastSync + ")"
-          : "• Offline Mode";
-      }
-    }
-
-    syncBtn.addEventListener("click", function() {
-      if (!navigator.onLine) {
-        alert("You are currently offline. Connect to Wi-Fi or mobile data first so your saved offline list isn't cleared without a connection.");
-        return;
-      }
-      syncBtn.textContent = "Syncing...";
-      syncBtn.disabled = true;
-      var finishReload = function() {
-        window.location.href = window.location.pathname + "?v=" + Date.now();
-      };
-      try {
-        var tasks = [];
-        if ("caches" in window) {
-          tasks.push(caches.keys().then(function(keys) {
-            return Promise.all(keys.map(function(k) { return caches.delete(k); }));
-          }));
-        }
-        if ("serviceWorker" in navigator) {
-          tasks.push(navigator.serviceWorker.getRegistrations().then(function(regs) {
-            return Promise.all(regs.map(function(r) { return r.unregister(); }));
-          }));
-        }
-        Promise.all(tasks).then(finishReload).catch(finishReload);
-      } catch (e) {
-        finishReload();
-      }
-    });
-
-    showAllBtn.addEventListener("click", function() {
-      showAll = !showAll;
-      if (showAll) {
-        searchInput.value = "";
-        classFilter.value = "";
-      }
-      render();
-    });
-
     function parseCSV(text) {
-      var rows = [];
-      var row = [], val = "", inQuotes = false;
-      for (var i = 0; i < text.length; i++) {
-        var c = text[i], next = text[i + 1];
-        if (c === '"' && inQuotes && next === '"') { val += '"'; i++; }
-        else if (c === '"') { inQuotes = !inQuotes; }
-        else if (c === ',' && !inQuotes) { row.push(val.trim()); val = ""; }
-        else if ((c === '\n' || (c === '\r' && next === '\n')) && !inQuotes) {
+      const rows = [];
+      let row = [];
+      let val = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        const next = text[i + 1];
+
+        if (c === '"' && inQuotes && next === '"') {
+          val += '"';
+          i++;
+        } else if (c === '"') {
+          inQuotes = !inQuotes;
+        } else if (c === ',' && !inQuotes) {
+          row.push(val.trim());
+          val = "";
+        } else if ((c === '\n' || (c === '\r' && next === '\n')) && !inQuotes) {
           if (c === '\r') i++;
           row.push(val.trim());
-          if (row.some(function(cell) { return cell !== ""; })) rows.push(row);
-          row = []; val = "";
-        } else { val += c; }
+          if (row.some(cell => cell !== "")) rows.push(row);
+          row = [];
+          val = "";
+        } else {
+          val += c;
+        }
       }
+
       if (val !== "" || row.length > 0) {
         row.push(val.trim());
-        if (row.some(function(cell) { return cell !== ""; })) rows.push(row);
+        if (row.some(cell => cell !== "")) rows.push(row);
       }
+
       if (rows.length < 2) return [];
-      var headers = rows[0].map(function(h) { return h.toLowerCase().trim(); });
-      return rows.slice(1).map(function(r) {
-        var obj = {};
-        headers.forEach(function(h, idx) { obj[h] = r[idx] || ""; });
+      const headers = rows[0].map(h => h.toLowerCase().trim());
+      return rows.slice(1).map(r => {
+        const obj = {};
+        headers.forEach((h, idx) => {
+          obj[h] = r[idx] || "";
+        });
         return obj;
       });
     }
 
+    function buildAZBar() {
+      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+      const availableLetters = new Set(
+        MEDICINES.map(m => m.generic.trim().charAt(0).toUpperCase())
+      );
+
+      azBar.innerHTML = "";
+      letters.forEach(letter => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "az-btn";
+        btn.textContent = letter;
+        btn.dataset.letter = letter;
+
+        if (!availableLetters.has(letter)) {
+          btn.classList.add("disabled");
+        } else {
+          btn.addEventListener("click", () => {
+            if (selectedLetter === letter) {
+              selectedLetter = "";
+            } else {
+              selectedLetter = letter;
+              showAll = false;
+              searchInput.value = "";
+            }
+            render();
+          });
+        }
+        azBar.appendChild(btn);
+      });
+    }
+
+    function updateAZHighlight() {
+      const buttons = azBar.querySelectorAll(".az-btn");
+      buttons.forEach(btn => {
+        if (btn.dataset.letter === selectedLetter) {
+          btn.classList.add("active");
+        } else {
+          btn.classList.remove("active");
+        }
+      });
+    }
+
     function initApp(data) {
-      MEDICINES = data.filter(function(m) { return m.generic && m.generic.trim() !== ""; });
+      MEDICINES = data.filter(m => m.generic && m.generic.trim() !== "");
       if (MEDICINES.length === 0) {
         showError("medicines.csv loaded, but no rows had a 'generic' column header.");
         return;
       }
 
-      for (var i = 0; i < MEDICINES.length; i++) {
-        if (MEDICINES[i].version && MEDICINES[i].version.trim() !== "") {
-          versionBadge.textContent = MEDICINES[i].version.trim();
-          break;
-        }
+      const csvVersionRow = MEDICINES.find(m => m.version && m.version.trim() !== "");
+      if (csvVersionRow) {
+        versionBadge.textContent = csvVersionRow.version.trim();
       }
 
-      MEDICINES.sort(function(a, b) {
-        return a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" });
-      });
+      MEDICINES.sort((a, b) => a.generic.localeCompare(b.generic, undefined, { sensitivity: "base" }));
 
       updateConnectionLabel();
       showAllBtn.style.display = "inline-block";
+      buildAZBar();
 
-      var classMap = {};
-      MEDICINES.forEach(function(m) {
-        if (m.class && m.class.trim() !== "") classMap[m.class.trim()] = true;
-      });
-      Object.keys(classMap).sort().forEach(function(c) {
-        var opt = document.createElement("option");
+      const classes = [...new Set(MEDICINES.map(m => m.class).filter(Boolean))].sort();
+      classes.forEach(c => {
+        const opt = document.createElement("option");
         opt.value = c;
         opt.textContent = c;
         classFilter.appendChild(opt);
       });
-
       render();
     }
 
     function render() {
-      var q = searchInput.value.toLowerCase().trim();
-      var selectedClass = classFilter.value;
+      const q = searchInput.value.toLowerCase().trim();
+      const selectedClass = classFilter.value;
 
-      if (q !== "" || selectedClass !== "") {
+      if (q !== "") {
+        showAll = false;
+        selectedLetter = "";
+      } else if (selectedClass !== "") {
         showAll = false;
       }
 
-      if (!showAll && q === "" && selectedClass === "") {
-        resultCount.textContent = MEDICINES.length + " medicines loaded • Type above or choose a class";
+      updateAZHighlight();
+
+      if (!showAll && q === "" && selectedClass === "" && selectedLetter === "") {
+        resultCount.textContent = `${MEDICINES.length} medicines loaded • Search, filter, or tap A–Z`;
         showAllBtn.textContent = "Show All";
         listContainer.innerHTML = "";
         return;
       }
 
-      var filtered = MEDICINES.filter(function(m) {
-        var matchesClass = !selectedClass || m.class === selectedClass;
-        var haystack = (m.generic + " " + m.brands + " " + m.class + " " + m.form + " " + m.level + " " + m.notes).toLowerCase();
-        return matchesClass && haystack.includes(q);
+      const filtered = MEDICINES.filter(m => {
+        const matchesClass = !selectedClass || m.class === selectedClass;
+        const firstChar = m.generic.trim().charAt(0).toUpperCase();
+        const matchesLetter = !selectedLetter || firstChar === selectedLetter;
+        const haystack = `${m.generic} ${m.brands} ${m.class} ${m.form} ${m.level} ${m.notes}`.toLowerCase();
+        return matchesClass && matchesLetter && haystack.includes(q);
       });
 
-      resultCount.textContent = "Showing " + filtered.length + " of " + MEDICINES.length + " medicines";
+      const letterNote = selectedLetter ? ` starting with "${selectedLetter}"` : "";
+      resultCount.textContent = `Showing ${filtered.length} of ${MEDICINES.length} medicines${letterNote}`;
       showAllBtn.textContent = showAll ? "Hide All" : "Show All";
 
-      listContainer.innerHTML = filtered.map(function(m) {
-        return '<div class="card">' +
-          '<h2>' + m.generic + '</h2>' +
-          (m.brands ? '<div class="brands">Brands: ' + m.brands + '</div>' : '') +
-          '<div>' +
-            (m.class ? '<span class="badge">' + m.class + '</span>' : '') +
-            (m.level ? '<span class="badge">' + m.level + '</span>' : '') +
-          '</div>' +
-          (m.form ? '<div class="row"><strong>Formulation:</strong> ' + m.form + '</div>' : '') +
-          (m.notes ? '<div class="notes"><strong>Notes:</strong> ' + m.notes + '</div>' : '') +
-        '</div>';
-      }).join("");
+      listContainer.innerHTML = filtered.map(m => `
+        <div class="card">
+          <h2>${m.generic}</h2>
+          ${m.brands ? `<div class="brands">Brands: ${m.brands}</div>` : ""}
+          <div>
+            ${m.class ? `<span class="badge">${m.class}</span>` : ""}
+            ${m.level ? `<span class="badge">${m.level}</span>` : ""}
+          </div>
+          ${m.form ? `<div class="row"><strong>Formulation:</strong> ${m.form}</div>` : ""}
+          ${m.notes ? `<div class="notes"><strong>Notes:</strong> ${m.notes}</div>` : ""}
+        </div>
+      `).join("");
     }
 
     function loadMedicines() {
-      try {
-        statusText.textContent = "• Fetching medicines.csv...";
-        var xhr = new XMLHttpRequest();
-        xhr.open("GET", "medicines.csv", true);
-        xhr.timeout = 8000;
-        xhr.onload = function() {
-          if (xhr.status === 200 || xhr.status === 0) {
-            try {
-              var parsed = parseCSV(xhr.responseText);
-              initApp(parsed);
-            } catch (err) {
-              showError("Error reading CSV format: " + err.message);
-            }
-          } else {
-            showError("Could not find medicines.csv on GitHub Pages (HTTP " + xhr.status + "). Check that 'medicines.csv' is in the same folder.");
-          }
-        };
-        xhr.onerror = function() {
-          showError("Network error loading medicines.csv. Check your internet connection or try tapping Sync / Update.");
-        };
-        xhr.ontimeout = function() {
-          showError("Timed out waiting for medicines.csv. Tap Sync / Update to retry.");
-        };
-        xhr.send();
-      } catch (e) {
-        showError("Startup error: " + e.message);
-      }
-    }
+      statusText.textContent = "• Fetching medicines.csv...";
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", "medicines.csv", true);
+      xhr.timeout = 8000;
 
-    loadMedicines();
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          initApp(parseCSV(xhr.responseText));
+        } else {
+          showError("Could not load medicines.csv (HTTP " + xhr.status + "). Check that medicines.csv is in the same folder as index.html.");
+        }
+      };
+
+      xhr.onerror = function () {
+        showError("Network error while loading medicines.csv. Connect to the internet once to download the list.");
+      };
+
+      xhr.ontimeout = function () {
+        showError("Loading medicines.csv timed out. Check your connection and tap Sync / Update.");
+      };
+
+      xhr.send();
+    }
 
     window.addEventListener("online", updateConnectionLabel);
     window.addEventListener("offline", updateConnectionLabel);
     searchInput.addEventListener("input", render);
     classFilter.addEventListener("change", render);
+
+    loadMedicines();
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js");
